@@ -4,6 +4,7 @@ import axios from 'axios';
 
 function App() {
     const ruta = window.location.pathname;
+
     const [preguntas, setPreguntas] = useState([]);
     const [texto, setTexto] = useState('');
     const [activa, setActiva] = useState(true);
@@ -14,9 +15,19 @@ function App() {
     const [resultado, setResultado] = useState(null);
     const [cargando, setCargando] = useState(false);
 
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
+
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
+
+    // Cargar preguntas según la página
     const cargarPreguntas = async () => {
         try {
-            const respuesta = await axios.get('/admin/preguntas');
+            const url = ruta === '/encuesta'
+                ? '/encuesta/preguntas'
+                : '/admin/preguntas';
+
+            const respuesta = await axios.get(url);
             setPreguntas(respuesta.data);
         } catch (error) {
             setMensaje('Error al cargar las preguntas.');
@@ -24,8 +35,54 @@ function App() {
     };
 
     useEffect(() => {
-        cargarPreguntas();
+        if (ruta === '/admin' || ruta === '/encuesta') {
+            cargarPreguntas();
+        }
     }, []);
+
+    // Iniciar sesión
+    const iniciarSesion = async (e) => {
+        e.preventDefault();
+        setCargando(true);
+        setMensaje('');
+
+        try {
+            await axios.post('/login', {
+                email,
+                password
+            }, {
+                headers: {
+                    'X-CSRF-TOKEN': csrf,
+                    'Accept': 'application/json'
+                }
+            });
+
+            window.location.href = '/admin';
+        } catch (error) {
+            setMensaje(
+                error.response?.data?.mensaje ||
+                'No se pudo iniciar sesión. Revisa tus datos.'
+            );
+        } finally {
+            setCargando(false);
+        }
+    };
+
+    // Cerrar sesión
+    const cerrarSesion = async () => {
+        try {
+            await axios.post('/logout', {}, {
+                headers: {
+                    'X-CSRF-TOKEN': csrf,
+                    'Accept': 'application/json'
+                }
+            });
+
+            window.location.href = '/login';
+        } catch (error) {
+            setMensaje('No se pudo cerrar la sesión.');
+        }
+    };
 
     const editarPregunta = (pregunta) => {
         setEditandoId(pregunta.id);
@@ -37,8 +94,6 @@ function App() {
 
     const cambiarEstado = async (pregunta) => {
         try {
-            const csrf = document.querySelector('meta[name="csrf-token"]').content;
-
             await axios.put(`/admin/preguntas/${pregunta.id}`, {
                 texto: pregunta.texto,
                 activa: !pregunta.activa,
@@ -59,7 +114,6 @@ function App() {
 
         try {
             const datos = { texto, activa, obligatoria };
-            const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
             if (editandoId) {
                 await axios.put(`/admin/preguntas/${editandoId}`, datos, {
@@ -78,7 +132,10 @@ function App() {
             setMensaje('Pregunta guardada correctamente.');
             cargarPreguntas();
         } catch (error) {
-            setMensaje(error.response?.data?.message || 'No se pudo guardar la pregunta.');
+            setMensaje(
+                error.response?.data?.message ||
+                'No se pudo guardar la pregunta.'
+            );
         }
     };
 
@@ -91,8 +148,6 @@ function App() {
         setMensaje('');
 
         try {
-            const csrf = document.querySelector('meta[name="csrf-token"]').content;
-
             const respuesta = await axios.post('/encuesta', {
                 respuestas
             }, {
@@ -118,6 +173,76 @@ function App() {
         }
     };
 
+    // Pantalla de inicio de sesión
+    if (ruta === '/login') {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+                <div className="bg-white rounded-2xl shadow-lg p-8 w-full max-w-md">
+                    <h1 className="text-3xl font-bold text-slate-800 text-center">
+                        EncuestaApp
+                    </h1>
+
+                    <p className="text-slate-500 text-center mt-2 mb-8">
+                        Acceso exclusivo para administradores
+                    </p>
+
+                    <form onSubmit={iniciarSesion} className="space-y-5">
+                        <div>
+                            <label className="block font-medium mb-2">
+                                Correo electrónico
+                            </label>
+
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-3"
+                                placeholder="admin@encuesta.local"
+                                required
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block font-medium mb-2">
+                                Contraseña
+                            </label>
+
+                            <input
+                                type="password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className="w-full border border-slate-300 rounded-lg p-3"
+                                required
+                            />
+                        </div>
+
+                        <button
+                            type="submit"
+                            disabled={cargando}
+                            className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white p-3 rounded-lg font-semibold"
+                        >
+                            {cargando ? 'Ingresando...' : 'Iniciar sesión'}
+                        </button>
+                    </form>
+
+                    {mensaje && (
+                        <p className="mt-4 text-center text-red-600">
+                            {mensaje}
+                        </p>
+                    )}
+
+                    <a
+                        href="/encuesta"
+                        className="block text-center mt-6 text-blue-600 hover:underline"
+                    >
+                        Ir a la encuesta pública
+                    </a>
+                </div>
+            </div>
+        );
+    }
+
+    // Encuesta pública
     if (ruta === '/encuesta') {
         const preguntasActivas = preguntas.filter(p => p.activa);
 
@@ -223,8 +348,11 @@ function App() {
                             <p className="mt-4 text-blue-700">{mensaje}</p>
                         )}
 
-                        <a href="/admin" className="block mt-8 text-blue-600 hover:underline">
-                            Volver a administración
+                        <a
+                            href="/admin"
+                            className="block mt-8 text-blue-600 hover:underline"
+                        >
+                            Acceso de administrador
                         </a>
                     </div>
                 </div>
@@ -232,21 +360,34 @@ function App() {
         );
     }
 
+    // Panel administrativo
     return (
         <div className="min-h-screen flex bg-slate-100">
             <aside className="w-64 bg-slate-900 text-white p-6">
                 <h1 className="text-2xl font-bold mb-10">EncuestaApp</h1>
 
                 <nav className="space-y-3">
-                    <p className="text-slate-400 text-sm uppercase">Administración</p>
+                    <p className="text-slate-400 text-sm uppercase">
+                        Administración
+                    </p>
 
                     <a href="/admin" className="block bg-blue-600 p-3 rounded-lg">
                         Gestión de preguntas
                     </a>
 
-                    <a href="/encuesta" className="block p-3 rounded-lg hover:bg-slate-800">
+                    <a
+                        href="/encuesta"
+                        className="block p-3 rounded-lg hover:bg-slate-800"
+                    >
                         Ver encuesta
                     </a>
+
+                    <button
+                        onClick={cerrarSesion}
+                        className="w-full text-left block p-3 rounded-lg hover:bg-red-700 mt-6"
+                    >
+                        Cerrar sesión
+                    </button>
                 </nav>
             </aside>
 
@@ -301,7 +442,10 @@ function App() {
                             </label>
                         </div>
 
-                        <button type="submit" className="bg-blue-600 text-white px-6 py-3 rounded-lg">
+                        <button
+                            type="submit"
+                            className="bg-blue-600 text-white px-6 py-3 rounded-lg"
+                        >
                             {editandoId ? 'Actualizar pregunta' : 'Guardar pregunta'}
                         </button>
 
@@ -321,26 +465,46 @@ function App() {
                         )}
                     </form>
 
-                    {mensaje && <p className="mt-4 text-blue-700">{mensaje}</p>}
+                    {mensaje && (
+                        <p className="mt-4 text-blue-700">{mensaje}</p>
+                    )}
                 </section>
 
                 <section className="bg-white p-6 rounded-xl shadow-sm mt-6">
-                    <h3 className="text-xl font-semibold mb-4">Preguntas registradas</h3>
+                    <h3 className="text-xl font-semibold mb-4">
+                        Preguntas registradas
+                    </h3>
 
                     <div className="space-y-3">
                         {preguntas.map((pregunta) => (
-                            <div key={pregunta.id} className="border border-slate-200 rounded-lg p-4">
+                            <div
+                                key={pregunta.id}
+                                className="border border-slate-200 rounded-lg p-4"
+                            >
                                 <p className="font-medium">{pregunta.texto}</p>
 
                                 <div className="flex gap-3 mt-2 text-sm items-center">
-                                    <span>{pregunta.activa ? 'Activa' : 'Inactiva'}</span>
-                                    <span>{pregunta.obligatoria ? 'Obligatoria' : 'Opcional'}</span>
+                                    <span>
+                                        {pregunta.activa ? 'Activa' : 'Inactiva'}
+                                    </span>
 
-                                    <button type="button" onClick={() => editarPregunta(pregunta)} className="text-blue-600">
+                                    <span>
+                                        {pregunta.obligatoria ? 'Obligatoria' : 'Opcional'}
+                                    </span>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => editarPregunta(pregunta)}
+                                        className="text-blue-600"
+                                    >
                                         Editar
                                     </button>
 
-                                    <button type="button" onClick={() => cambiarEstado(pregunta)} className="text-orange-600">
+                                    <button
+                                        type="button"
+                                        onClick={() => cambiarEstado(pregunta)}
+                                        className="text-orange-600"
+                                    >
                                         {pregunta.activa ? 'Desactivar' : 'Activar'}
                                     </button>
                                 </div>

@@ -1,23 +1,36 @@
 <?php
-use App\Http\Controllers\RecomendacionController;
+
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\PreguntaController;
 use App\Http\Controllers\EncuestaController;
+use App\Http\Controllers\RecomendacionController;
+use App\Http\Controllers\AuthController;
 
-Route::get('/recomendaciones/{envioId}', [RecomendacionController::class, 'generar']);
-
+// Página principal
 Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/admin', function () {
+// Inicio de sesión
+Route::get('/login', function () {
     return view('welcome');
+})->name('login');
+
+Route::post('/login', [AuthController::class, 'login']);
+
+// Administración protegida
+Route::middleware('auth')->group(function () {
+
+    Route::get('/admin', function () {
+        return view('welcome');
+    });
+
+    Route::apiResource('admin/preguntas', PreguntaController::class);
+
+    Route::post('/logout', [AuthController::class, 'logout']);
 });
 
-Route::prefix('admin')->group(function () {
-    Route::apiResource('preguntas', PreguntaController::class);
-});
-
+// Encuesta pública
 Route::get('/encuesta', function () {
     return view('welcome');
 });
@@ -25,3 +38,9 @@ Route::get('/encuesta', function () {
 Route::get('/encuesta/preguntas', [EncuestaController::class, 'index']);
 
 Route::post('/encuesta', [EncuestaController::class, 'store']);
+
+// Recomendaciones
+Route::get('/recomendaciones/{envioId}', [
+    RecomendacionController::class,
+    'generar'
+]);
