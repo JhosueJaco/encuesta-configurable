@@ -1,0 +1,17 @@
+services:
+  db:
+    image: mariadb:11.4
+    container_name: encuesta-db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: local-root
+      MARIADB_DATABASE: encuesta
+      MARIADB_USER: encuesta
+      MARIADB_PASSWORD: local-demo
+    ports:
+      - "3307:3306"
+    volumes:
+      - mariadb_data:/var/lib/mysql
+
+volumes:
+  mariadb_data:
